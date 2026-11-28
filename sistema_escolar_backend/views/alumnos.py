@@ -2,96 +2,65 @@ from django.contrib.auth.models import Group, User
 from django.db import transaction
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
-from sistema_escolar_backend.models import Alumnos
-from sistema_escolar_backend.serializers import AlumnoRegistrationSerializer, AlumnoSerializer
+from django.contrib.auth.models import Group
+from sistema_escolar_backend.views.comun import (
+    CAMPOS_USUARIO, respuesta_faltantes, a_fecha, mayusculas
+)
 
+ROL = "alumno"
 
 class AlumnosAll(generics.CreateAPIView):
+    #Obtener todos los alumnos
     permission_classes = (permissions.IsAuthenticated,)
-
     def get(self, request, *args, **kwargs):
-        alumnos = (
-            Alumnos.objects.select_related("user")
-            .filter(user__is_active=True)
-            .order_by("id")
-        )
+        alumnos = Alumnos.objects.filter(user__is_active=True).order_by("id")
         lista = AlumnoSerializer(alumnos, many=True).data
-        return Response(lista, status=status.HTTP_200_OK)
-
+        return Response(lista, 200)
 
 class AlumnosView(generics.CreateAPIView):
+    # Permisos por método (sobrescribe el comportamiento default)
     def get_permissions(self):
-        if self.request.method in ["GET", "PUT", "DELETE"]:
+        if self.request.method in ['GET', 'PUT', 'DELETE']:
             return [permissions.IsAuthenticated()]
-        return []
+        return []  # POST no requiere autenticación
 
-    def get(self, request, *args, **kwargs):
-        alumno_id = request.GET.get("id")
-        if not alumno_id:
-            return Response(
-                {"message": "El parámetro 'id' es requerido."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        alumno = (
-            Alumnos.objects.select_related("user")
-            .filter(id=alumno_id, user__is_active=True)
-            .first()
-        )
-        if not alumno:
-            return Response(
-                {"message": "Alumno no encontrado."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        return Response(AlumnoSerializer(alumno).data, status=status.HTTP_200_OK)
-
+    #Registrar nuevo usuario alumno
     @transaction.atomic
     def post(self, request, *args, **kwargs):
-        serializer = AlumnoRegistrationSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(
-                {
-                    "message": "Error de validación en los datos enviados.",
-                    "errors": serializer.errors,
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        user = UserSerializer(data=request.data)
+        if user.is_valid():
+            error = respuesta_faltantes(request.data, CAMPOS_USUARIO)
+            if error:
+                return error
+            first_name = request.data['first_name']
+            last_name = request.data['last_name']
+            email = request.data['email']
+            password = request.data['password']
+            try:
+                fecha_nacimiento = a_fecha(request.data.get("fecha_nacimiento"))
+            except ValueError as e:
+                return Response({"message": str(e)}, 400)
+            if User.objects.filter(Q(email=email) | Q(username=email)).exists():
+                return Response({"message":"El usuario "+email+" ya está registrado"},400)
+            user = User.objects.create( username = email,
+                                        email = email,
+                                        first_name = first_name,
+                                        last_name = last_name,
+                                        is_active = True)
+            user.set_password(password)
+            user.save()
 
-        data = serializer.validated_data
-        role = request.data.get("rol") or "alumno"
-        email = data["email"]
+            # El rol lo define el servidor, no el cliente
+            group, created = Group.objects.get_or_create(name=ROL)
+            group.user_set.add(user)
 
-        user = User.objects.create(
-            username=email,
-            email=email,
-            first_name=data["first_name"].strip(),
-            last_name=data["last_name"].strip(),
-            is_active=True,
-        )
-        user.set_password(data["password"])
-        user.save()
-
-        group, _ = Group.objects.get_or_create(name=role)
-        group.user_set.add(user)
-
-        alumno = Alumnos.objects.create(
-            user=user,
-            matricula=data["matricula"],
-            curp=data["curp"].upper(),
-            rfc=data["rfc"].upper(),
-            fecha_nacimiento=data["fecha_nacimiento"],
-            edad=data["edad"],
-            telefono=data["telefono"].strip(),
-            ocupacion=data["ocupacion"].strip(),
-        )
-        alumno.save()
-
-        return Response(
-            {
-                "message": "Alumno creado correctamente",
-                "id": alumno.id,
-                "data": AlumnoSerializer(alumno).data,
-            },
-            status=status.HTTP_201_CREATED,
-        )
+            alumno = Alumnos.objects.create(user=user,
+                                            matricula= request.data.get("matricula"),
+                                            curp= mayusculas(request.data.get("curp")),
+                                            rfc= mayusculas(request.data.get("rfc")),
+                                            fecha_nacimiento= fecha_nacimiento,
+                                            edad= request.data.get("edad"),
+                                            telefono= request.data.get("telefono"),
+                                            ocupacion= request.data.get("ocupacion"))
+            return Response({"Alumno creado con ID= ": alumno.id }, 201)
+        return Response(user.errors, status=status.HTTP_400_BAD_REQUEST)
