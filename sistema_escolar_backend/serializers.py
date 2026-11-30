@@ -29,6 +29,9 @@ class MaestroSerializer(serializers.ModelSerializer):
     class Meta:
         model = Maestros
         fields = '__all__'
+
+    def get_materias_json(self, obj):
+        return obj.get_materias()  # Llama al método get_materias del modelo Maestros
         
 class AlumnoSerializer(serializers.ModelSerializer):
     user=UserSerializer(read_only=True)

@@ -1,9 +1,12 @@
 import json
 from django.contrib.auth.models import Group, User
 from django.db import transaction
+from django.db.models import Q
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from django.contrib.auth.models import Group
+from sistema_escolar_backend.models import Maestros
+from sistema_escolar_backend.serializers import MaestroSerializer, UserSerializer
 from sistema_escolar_backend.views.comun import (
     CAMPOS_USUARIO, respuesta_faltantes, a_fecha, mayusculas
 )
@@ -68,6 +71,6 @@ class MaestrosView(generics.CreateAPIView):
                                             cubiculo= request.data.get("cubiculo"),
                                             edad= request.data.get("edad"),
                                             area_investigacion= request.data.get("area_investigacion"),
-                                            materias_array = materias)
+                                            materias_json = materias)
             return Response({"Maestro creado con ID= ": maestro.id }, 201)
         return Response(user.errors, status=status.HTTP_400_BAD_REQUEST)

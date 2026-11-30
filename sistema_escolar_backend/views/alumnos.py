@@ -1,8 +1,11 @@
 from django.contrib.auth.models import Group, User
 from django.db import transaction
+from django.db.models import Q
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from django.contrib.auth.models import Group
+from sistema_escolar_backend.models import Alumnos
+from sistema_escolar_backend.serializers import AlumnoSerializer, UserSerializer
 from sistema_escolar_backend.views.comun import (
     CAMPOS_USUARIO, respuesta_faltantes, a_fecha, mayusculas
 )
