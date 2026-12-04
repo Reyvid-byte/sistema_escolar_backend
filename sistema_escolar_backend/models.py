@@ -1,3 +1,4 @@
+import ast
 import json
 from django.db import models
 from django.contrib.auth.models import User
@@ -20,6 +21,25 @@ class Administradores(models.Model):
 
     def __str__(self):
         return "Perfil del admin "+self.user.first_name+" "+self.user.last_name
+
+def parsear_materias_json(valor):
+    """Deserializa materias_json (list, JSON str, literal str o None) a lista limpia."""
+    if not valor:
+        return []
+    if isinstance(valor, list):
+        return [m for m in valor if isinstance(m, str) and m]
+    if isinstance(valor, str):
+        try:
+            parsed = json.loads(valor)
+        except (ValueError, TypeError):
+            try:
+                parsed = ast.literal_eval(valor)
+            except (ValueError, SyntaxError, TypeError):
+                return []
+        if isinstance(parsed, list):
+            return [m for m in parsed if isinstance(m, str) and m]
+    return []
+
 
 # Tabla con los campos necesarios para un usuario de tipo - Maestro
 class Maestros(models.Model):
@@ -54,12 +74,7 @@ class Maestros(models.Model):
 
     def get_materias(self):
         """Deserializa el JSON de materias almacenado en BD."""
-        if not self.materias_json:
-            return []
-        try:
-            return json.loads(self.materias_json)
-        except (ValueError, TypeError):
-            return []
+        return parsear_materias_json(self.materias_json)
 
     def __str__(self):
         return "Perfil del maestro " + self.user.first_name + " " + self.user.last_name

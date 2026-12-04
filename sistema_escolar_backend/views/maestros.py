@@ -7,11 +7,32 @@ from rest_framework.response import Response
 from django.contrib.auth.models import Group
 from sistema_escolar_backend.models import Maestros
 from sistema_escolar_backend.serializers import MaestroSerializer, UserSerializer
+from django.utils import timezone
+
 from sistema_escolar_backend.views.comun import (
-    CAMPOS_USUARIO, respuesta_faltantes, a_fecha, mayusculas
+    CAMPOS_USUARIO, respuesta_faltantes, a_fecha, mayusculas, rol_de, prohibido, buscar_perfil
 )
 
 ROL = "maestro"
+ROL_ADMIN = "administrador"
+
+def puede_gestionar(user, maestro):
+    # Un administrador gestiona a cualquier maestro; un maestro solo su propio registro
+    return rol_de(user) == ROL_ADMIN or (rol_de(user) == ROL and maestro.user_id == user.id)
+
+def extraer_materias_payload(data, default=None):
+    if "materias_json" in data and data.get("materias_json") is not None:
+        materias = data.get("materias_json")
+    elif "materias_array" in data and data.get("materias_array") is not None:
+        materias = data.get("materias_array")
+    else:
+        return default if default is not None else []
+    if isinstance(materias, str):
+        try:
+            materias = json.loads(materias)
+        except (ValueError, TypeError):
+            return None
+    return materias if isinstance(materias, list) else None
 
 class MaestrosAll(generics.CreateAPIView):
     #Obtener todos los maestros
@@ -30,6 +51,62 @@ class MaestrosView(generics.CreateAPIView):
             return [permissions.IsAuthenticated()]
         return []  # POST no requiere autenticación
 
+    #Obtener un maestro por id (GET /maestros/?id=)
+    def get(self, request, *args, **kwargs):
+        maestro, error = buscar_perfil(Maestros, request.query_params.get("id"))
+        if error:
+            return error
+        if not puede_gestionar(request.user, maestro):
+            return prohibido("No tienes permiso para ver este maestro")
+        return Response(MaestroSerializer(maestro).data, 200)
+
+    #Actualizar datos de un maestro (PUT /maestros/); el email y la contraseña no se modifican
+    @transaction.atomic
+    def put(self, request, *args, **kwargs):
+        maestro, error = buscar_perfil(Maestros, request.data.get("id"))
+        if error:
+            return error
+        if not puede_gestionar(request.user, maestro):
+            return prohibido("No tienes permiso para editar este maestro")
+        error = respuesta_faltantes(request.data, ["first_name", "last_name"])
+        if error:
+            return error
+        materias = extraer_materias_payload(request.data, default=maestro.get_materias())
+        if materias is None:
+            return Response({"message": "materias_json debe ser una lista"}, 400)
+        try:
+            fecha_nacimiento = a_fecha(request.data.get("fecha_nacimiento")) or maestro.fecha_nacimiento
+        except ValueError as e:
+            return Response({"message": str(e)}, 400)
+
+        maestro.user.first_name = request.data["first_name"]
+        maestro.user.last_name = request.data["last_name"]
+        maestro.user.save()
+
+        maestro.id_trabajador = request.data.get("id_trabajador", maestro.id_trabajador)
+        maestro.fecha_nacimiento = fecha_nacimiento
+        maestro.telefono = request.data.get("telefono", maestro.telefono)
+        maestro.rfc = mayusculas(request.data.get("rfc", maestro.rfc))
+        maestro.cubiculo = request.data.get("cubiculo", maestro.cubiculo)
+        maestro.edad = request.data.get("edad", maestro.edad)
+        maestro.area_investigacion = request.data.get("area_investigacion", maestro.area_investigacion)
+        maestro.set_materias(materias)
+        maestro.update = timezone.now()
+        maestro.save()
+        return Response({"message": "Maestro actualizado correctamente", "maestro": MaestroSerializer(maestro).data}, 200)
+
+    #Eliminar por completo un maestro y su usuario (DELETE /maestros/?id=)
+    @transaction.atomic
+    def delete(self, request, *args, **kwargs):
+        maestro, error = buscar_perfil(Maestros, request.query_params.get("id"))
+        if error:
+            return error
+        if not puede_gestionar(request.user, maestro):
+            return prohibido("No tienes permiso para eliminar este maestro")
+        # Al borrar el User se eliminan en cascada su perfil y su token
+        maestro.user.delete()
+        return Response({"message": "Maestro eliminado correctamente"}, 200)
+
     #Registrar nuevo usuario maestro
     @transaction.atomic
     def post(self, request, *args, **kwargs):
@@ -42,9 +119,9 @@ class MaestrosView(generics.CreateAPIView):
             last_name = request.data['last_name']
             email = request.data['email']
             password = request.data['password']
-            materias = request.data.get("materias_array", [])
-            if not isinstance(materias, list):
-                return Response({"message": "materias_array debe ser una lista"}, 400)
+            materias = extraer_materias_payload(request.data, default=[])
+            if materias is None:
+                return Response({"message": "materias_json debe ser una lista"}, 400)
             try:
                 fecha_nacimiento = a_fecha(request.data.get("fecha_nacimiento"))
             except ValueError as e:
@@ -71,6 +148,6 @@ class MaestrosView(generics.CreateAPIView):
                                             cubiculo= request.data.get("cubiculo"),
                                             edad= request.data.get("edad"),
                                             area_investigacion= request.data.get("area_investigacion"),
-                                            materias_json = materias)
+                                            materias_json = json.dumps(materias, ensure_ascii=False))
             return Response({"Maestro creado con ID= ": maestro.id }, 201)
         return Response(user.errors, status=status.HTTP_400_BAD_REQUEST)
