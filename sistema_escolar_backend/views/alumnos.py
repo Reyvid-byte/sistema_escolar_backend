@@ -2,22 +2,19 @@ from django.contrib.auth.models import Group, User
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
-from django.contrib.auth.models import Group
 from sistema_escolar_backend.models import Alumnos
 from sistema_escolar_backend.serializers import AlumnoSerializer, UserSerializer
 
 from sistema_escolar_backend.views.comun import (
     CAMPOS_USUARIO, buscar_perfil, prohibido, respuesta_faltantes, a_fecha, mayusculas, rol_de
 )
-from sistema_escolar_backend.views.maestros import extraer_materias_payload
 
 ROL = "alumno"
 ROL_ADMIN = "administrador"
 
-def puede_gestionar(user, alumno):
+def puede_gestionar_alumno(user, alumno):
     # Un administrador gestiona a cualquier alumno; un alumno solo su propio registro
     return rol_de(user) == ROL_ADMIN or (rol_de(user) == ROL and alumno.user_id == user.id)
 
@@ -42,7 +39,7 @@ class AlumnosView(generics.CreateAPIView):
         alumno, error = buscar_perfil(Alumnos, request.query_params.get("id"))
         if error:
             return error
-        if not puede_gestionar(request.user, alumno):
+        if not puede_gestionar_alumno(request.user, alumno):
             return prohibido("No tienes permiso para ver este alumno")
         return Response(AlumnoSerializer(alumno).data, 200)
 
@@ -52,7 +49,7 @@ class AlumnosView(generics.CreateAPIView):
         alumno, error = buscar_perfil(Alumnos, request.data.get("id"))
         if error:
             return error
-        if not puede_gestionar(request.user, alumno):
+        if not puede_gestionar_alumno(request.user, alumno):
             return prohibido("No tienes permiso para editar este alumno")
         error = respuesta_faltantes(request.data, ["first_name", "last_name"])
         if error:
@@ -67,7 +64,7 @@ class AlumnosView(generics.CreateAPIView):
         alumno.user.save()
 
         alumno.matricula = request.data.get("matricula", alumno.matricula)
-        alumno.curp = request.data.get("curp", alumno.curp)
+        alumno.curp = mayusculas(request.data.get("curp", alumno.curp))
         alumno.rfc = mayusculas(request.data.get("rfc", alumno.rfc))
         alumno.fecha_nacimiento = fecha_nacimiento
         alumno.edad = request.data.get("edad", alumno.edad)
@@ -83,7 +80,7 @@ class AlumnosView(generics.CreateAPIView):
         alumno, error = buscar_perfil(Alumnos, request.query_params.get("id"))
         if error:
             return error
-        if not puede_gestionar(request.user, alumno):
+        if not puede_gestionar_alumno(request.user, alumno):
             return prohibido("No tienes permiso para eliminar este alumno")
         # Al borrar el User se eliminan en cascada su perfil y su token
         alumno.user.delete()
