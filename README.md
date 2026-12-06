@@ -4,7 +4,8 @@ API REST desarrollada con Django y Django REST Framework para la gestión de usu
 
 ## Enlace de producción
 
-* **API en Render:** `https://<tu-servicio>.onrender.com` *(actualizar con la URL asignada tras desplegar en Render)*
+* **API en Render:** https://sistema-escolar-backend-h0zy.onrender.com (Para uso en Postman)
+* **Repositorio del frontend (Angular):** https://github.com/Reyvid-byte/sistema-escolar-frontend
 
 ## Ejecución en local
 
@@ -69,13 +70,11 @@ API REST desarrollada con Django y Django REST Framework para la gestión de usu
 
 ## Credenciales de prueba
 
-*(Completar con los usuarios creados tras cargar los datos iniciales en la base de datos de Neon en producción).*
-
 | Rol | Correo / Usuario | Contraseña |
 | :--- | :--- | :--- |
-| Administrador | `<pendiente>` | `<pendiente>` |
-| Maestro | `<pendiente>` | `<pendiente>` |
-| Alumno | `<pendiente>` | `<pendiente>` |
+| Administrador | cami@adm.buap.mx | 1234C |
+| Maestro | julian01@mst.buap.mx | 1234J |
+| Alumno | emanuel101@alm.buap.mx	 | 1234E |
 
 ## Uso ético de inteligencia artificial
 
