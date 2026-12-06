@@ -10,7 +10,7 @@ def normalizar_materias(apps, schema_editor):
         try:
             json.loads(maestro.materias_array)
         except (TypeError, ValueError):
-            maestro.materias_json = '[]'
+            maestro.materias_array = '[]'
             maestro.save(update_fields=['materias_array'])
 
 

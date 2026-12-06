@@ -52,8 +52,18 @@ Thumbs.db
 sistema_fcc_api/migrations
 
 # SQL Config
-#*.cnf
+*.cnf
 
 # Upload data
 /uploadData
 .DS_Store
+
+staticfiles/
+.env
+.env.*
+venv/
+.venv/
+__pycache__/
+
+.postman/
+postman/
